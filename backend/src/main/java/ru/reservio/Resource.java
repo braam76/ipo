@@ -9,19 +9,27 @@ import org.hibernate.annotations.Formula;
 class Resource {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
+    @Column(updatable = false, nullable = false)
+    long enterpriseId;
     public String name;
     public String kind;
     public String unit;
     public boolean archived;
 
-    @Formula("exists (select 1 from usage_line l where l.resource_id = id)")
+    @Formula("""
+        exists (select 1 from resource_usage u where u.resource_id = id)
+        or exists (select 1 from resource_norm n where n.resource_id = id)
+        """)
     public boolean used;
 }
 
 record ResourceInput(
-    @NotBlank @Size(max = 70) @Schema(example = "Гель") String name,
-    @NotNull @Pattern(regexp = "Материал|Рабочее время|Оборудование")
+    @NotBlank(message = "Введите название ресурса") @Size(max = 70, message = "Название длиннее 70 символов")
+    @Schema(example = "Гель") String name,
+    @NotNull(message = "Выберите вид ресурса")
+    @Pattern(regexp = "Материал|Рабочее время|Оборудование", message = "Выберите вид ресурса")
     @Schema(example = "Материал") String kind,
-    @NotBlank @Size(max = 8) @Schema(example = "мл") String unit,
+    @NotBlank(message = "Введите единицу измерения") @Size(max = 8, message = "Единица длиннее 8 символов")
+    @Schema(example = "мл") String unit,
     boolean archived
 ) {}

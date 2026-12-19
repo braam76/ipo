@@ -1,103 +1,120 @@
 package ru.reservio;
 
-import java.io.IOException;
-import java.io.OutputStream;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.ss.util.CellRangeAddress;
-import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional(readOnly = true)
 class ReportService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private final ReportRepository repository;
+    private final CurrentAccount account;
 
-    ReportService(ReportRepository repository) {
+    ReportService(ReportRepository repository, CurrentAccount account) {
         this.repository = repository;
+        this.account = account;
     }
 
-    void write(LocalDate from, LocalDate to, OutputStream output) throws IOException {
-        try (var book = new SXSSFWorkbook(100)) {
-            var header = heading(book);
-            var date = book.createCellStyle();
-            date.setDataFormat(book.createDataFormat().getFormat("dd.mm.yyyy hh:mm"));
-            String period = DATE.format(from) + " — " + DATE.format(to);
-            Sheet details = sheet(book, header, "Ресурсы", period,
-                new int[]{23, 14, 26, 34, 17, 13},
-                "Дата и время", "№ записи", "Исполнитель", "Ресурс", "Количество", "Ед. изм.");
-            Sheet summary = sheet(book, header, "Итоги", period,
-                new int[]{34, 26, 18, 14}, "Ресурс", "Вид", "Всего", "Ед. изм.");
-
-            var totals = new LinkedHashMap<ReportResource, BigDecimal>();
-            repository.forPeriod(from, to, line -> {
-                var resource = line.resource();
-                Row row = details.createRow(details.getPhysicalNumberOfRows());
-                Cell start = row.createCell(0);
-                start.setCellValue(line.start());
-                start.setCellStyle(date);
-                row.createCell(1).setCellValue(Long.toString(line.visit()));
-                row.createCell(2).setCellValue(line.master());
-                row.createCell(3).setCellValue(resource.name());
-                row.createCell(4).setCellValue(line.amount().doubleValue());
-                row.createCell(5).setCellValue(resource.unit());
-                totals.merge(resource, line.amount(), BigDecimal::add);
-            });
-            totals.forEach((resource, sum) -> {
-                Row row = summary.createRow(summary.getPhysicalNumberOfRows());
-                row.createCell(0).setCellValue(resource.name());
-                row.createCell(1).setCellValue(resource.kind());
-                row.createCell(2).setCellValue(sum.doubleValue());
-                row.createCell(3).setCellValue(resource.unit());
-            });
-            for (Sheet sheet : book) {
-                if (totals.isEmpty()) {
-                    sheet.createRow(2).createCell(0).setCellValue("За период расход не зарегистрирован");
-                } else {
-                    sheet.setAutoFilter(new CellRangeAddress(1, sheet.getLastRowNum(),
-                        0, sheet == details ? 5 : 3));
-                }
-            }
-            book.write(output);
-        }
+    public List<ReportDeviation> preview(ReportPeriod period) {
+        return repository.preview(period);
     }
 
-    private static Sheet sheet(Workbook book, CellStyle header, String name, String period,
-                               int[] widths, String... columns) {
-        Sheet sheet = book.createSheet(name);
-        sheet.setFitToPage(true);
-        sheet.getPrintSetup().setLandscape(true);
-        sheet.getPrintSetup().setFitWidth((short) 1);
-        sheet.getPrintSetup().setFitHeight((short) 0);
-        sheet.createFreezePane(0, 2);
-        Row title = sheet.createRow(0);
-        title.setHeightInPoints(28);
-        title.createCell(0).setCellValue("Reservio   /   " + name + "   ·   " + period);
-        title.getCell(0).setCellStyle(header);
-        sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, columns.length - 1));
-        Row labels = sheet.createRow(1);
-        labels.setHeightInPoints(23);
-        for (int i = 0; i < columns.length; i++) {
-            sheet.setColumnWidth(i, widths[i] * 256);
-            Cell cell = labels.createCell(i);
-            cell.setCellValue(columns[i]);
-            cell.setCellStyle(header);
-        }
-        return sheet;
+    public void resources(ReportBook book) {
+        var form = book.form("Перечень ресурсов", false, 12, 38, 23, 12, 17);
+        heading(form, "01     /     ПРОСТОЙ ОТЧЁТ", "Перечень ресурсов");
+        form.dated("Справочник на дату   ·   Включены все позиции", LocalDate.now());
+        form.columns("Код", "Наименование", "Вид ресурса", "Ед. изм.", "Состояние");
+        repository.resources(r -> form.row(r.id(), r.name(), r.kind(), r.unit(),
+            r.archived() ? "В архиве" : "Активен"));
+        form.finish("В справочнике нет ресурсов");
     }
 
-    private static CellStyle heading(Workbook book) {
-        Font font = book.createFont();
-        font.setBold(true);
-        font.setColor(IndexedColors.WHITE.getIndex());
-        CellStyle style = book.createCellStyle();
-        style.setFont(font);
-        style.setFillForegroundColor(IndexedColors.TEAL.getIndex());
-        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        style.setVerticalAlignment(VerticalAlignment.CENTER);
-        return style;
+    public void materials(ReportBook book, ReportPeriod period) {
+        var form = book.form("Акт расхода", false, 8, 39, 12, 17, 21);
+        heading(form, "02     /     СЛОЖНЫЙ ОТЧЁТ", "Акт расхода материалов");
+        form.note(periodText(period));
+        form.approval("УТВЕРЖДАЮ");
+        form.approval("Руководитель  ____________________    /    ___________________________    /");
+        form.approval("«____» ________________ 20____ г.");
+        form.note("Основание: журнал учёта расхода ресурсов за указанный период.");
+        form.columns("№", "Наименование материала", "Ед. изм.", "Визитов\nс расходом", "Фактический\nрасход");
+        repository.materials(period, m -> form.row(form.size() + 1, m.name(), m.unit(), m.visits(), m.quantity()));
+        form.finish("За период расход материалов не зарегистрирован");
+        form.section("Всего наименований материалов: " + form.size());
+        form.note("Учтены материалы с положительным расходом, в том числе без нормы. Время работы и использования оборудования не включено.");
+        form.signature("Составил", account.fullName());
+        form.signature("Проверил", "_____________________________");
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void deviations(ReportBook book, ReportPeriod period) {
+        var form = book.form("Отклонения", true, 30, 11, 17, 18, 18, 17, 17, 18, 19);
+        heading(form, "03     /     СЛОЖНЫЙ ОТЧЁТ", "Сводная ведомость отклонений расхода ресурсов");
+        form.note(periodText(period) + "   ·   Сравнение по каждому ресурсу отдельно");
+        form.columns("Ресурс", "Ед. изм.", "Норма", "Факт при наличии нормы", "Отклонение",
+            "Отклонение,\n%", "Факт\nбез нормы", "Весь\nрасход", "Оценка");
+        repository.deviations(period, d -> form.row(d.name(), d.unit(), d.norm(), d.actual(), d.delta(),
+            ReportBook.rate(d.percent()), d.withoutNorm(), d.total(), assessment(d)));
+        form.finish("За период нет записей о расходе ресурсов");
+        form.section("Как читать ведомость");
+        form.note("Отклонение = факт по строкам с нормой − сумма сохранённых норм. Процент рассчитывается от суммы норм, а не как среднее процентов отдельных визитов.");
+        form.note("Весь расход = факт при наличии нормы + факт без нормы. Пустая норма не равна нулю. Подробности и причины превышений — на листе «Визиты».");
+
+        var details = book.form("Визиты", true, 11, 15, 26, 26, 11, 16, 16, 16, 16, 38);
+        heading(details, "03     /     ОСНОВАНИЯ", "Расход по визитам");
+        details.note(periodText(period));
+        details.columns("Визит", "Дата", "Название визита", "Ресурс", "Ед. изм.", "Норма", "Факт",
+            "Отклонение", "Отклонение,\n%", "Причина перерасхода / комментарий к визиту");
+        repository.details(period, line -> {
+            var delta = ReportDeviation.delta(line.norm(), line.actual());
+            details.row(line.visit(), line.date(), line.title(), line.name(), line.unit(), line.norm(),
+                line.actual(), delta, ReportBook.rate(ReportDeviation.percent(line.norm(), delta)), line.comment());
+        });
+        details.finish("За период нет записей о расходе ресурсов");
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public void card(ReportBook book, long id) {
+        var visit = repository.visit(id);
+        var form = book.form("Карточка визита", false, 31, 11, 16, 16, 17, 17);
+        heading(form, "ПЕЧАТНАЯ ФОРМА     /     ЖУРНАЛ", "Карточка учёта расхода ресурсов");
+        form.dated("Визит № " + id + " от", visit.date());
+        form.note("Название визита: " + visit.name());
+        form.note("Шаблон: " + (visit.template() == null ? "без шаблона" : visit.template()));
+        form.columns("Ресурс", "Ед. изм.", "Норма", "Факт", "Отклонение", "Отклонение,\n%");
+        repository.card(id, visit, line -> {
+            var delta = ReportDeviation.delta(line.norm(), line.actual());
+            form.row(line.name(), line.unit(), line.norm(), line.actual(), delta,
+                ReportBook.rate(ReportDeviation.percent(line.norm(), delta)));
+        });
+        form.finish("Визит без расхода ресурсов");
+        form.section("Причина перерасхода / комментарий к визиту");
+        form.note(visit.comment().isBlank() ? "—" : visit.comment());
+        form.signature("Ответственное лицо", account.fullName());
+    }
+
+    private void heading(ReportBook.Form form, String label, String title) {
+        var enterprise = account.enterprise();
+        form.heading(label, title);
+        form.section(enterprise.name());
+        form.note("Адрес: " + enterprise.address());
+        form.note("Составил: " + account.fullName());
+    }
+
+    private static String periodText(ReportPeriod period) {
+        return "Период: с " + DATE.format(period.from()) + " по " + DATE.format(period.to()) + " включительно";
+    }
+
+    private static String assessment(ReportDeviation d) {
+        if (d.delta() == null) return "Без нормы";
+        return switch (d.delta().signum()) {
+            case 1 -> "Превышение";
+            case -1 -> "Ниже нормы";
+            default -> "В норме";
+        };
     }
 }

@@ -3,12 +3,12 @@ package ru.reservio;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
-import org.springframework.http.HttpStatus;
+import java.util.List;
+import java.util.function.Consumer;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/reports")
+@RequestMapping("/api")
 class ReportController {
     private final ReportService reports;
 
@@ -16,16 +16,43 @@ class ReportController {
         this.reports = reports;
     }
 
-    @GetMapping("/usage.xlsx")
-    public void download(@RequestParam LocalDate from, @RequestParam LocalDate to,
-                         HttpServletResponse response) throws IOException {
-        if (from.isAfter(to) || from.getYear() < 1 || to.getYear() > 9999) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Проверьте границы периода");
+    @GetMapping("/reports/resources.xlsx")
+    public void resources(HttpServletResponse response) throws IOException {
+        download(response, "resources", reports::resources);
+    }
+
+    @GetMapping("/reports/materials.xlsx")
+    public void materials(@RequestParam LocalDate from, @RequestParam LocalDate to,
+                          HttpServletResponse response) throws IOException {
+        var period = new ReportPeriod(from, to);
+        download(response, "materials-" + from + "-" + to, book -> reports.materials(book, period));
+    }
+
+    @GetMapping("/reports/deviations.xlsx")
+    public void deviations(@RequestParam LocalDate from, @RequestParam LocalDate to,
+                           HttpServletResponse response) throws IOException {
+        var period = new ReportPeriod(from, to);
+        download(response, "deviations-" + from + "-" + to, book -> reports.deviations(book, period));
+    }
+
+    @GetMapping("/reports/deviations")
+    public List<ReportDeviation> preview(@RequestParam LocalDate from, @RequestParam LocalDate to) {
+        return reports.preview(new ReportPeriod(from, to));
+    }
+
+    @GetMapping("/visits/{id}/card.xlsx")
+    public void card(@PathVariable long id, HttpServletResponse response) throws IOException {
+        download(response, "visit-" + id, book -> reports.card(book, id));
+    }
+
+    private static void download(HttpServletResponse response, String name,
+                                 Consumer<ReportBook> populate) throws IOException {
+        try (var book = new ReportBook()) {
+            populate.accept(book);
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setHeader("Content-Disposition", "attachment; filename=\"reservio-" + name + ".xlsx\"");
+            response.setHeader("Cache-Control", "no-store");
+            book.write(response.getOutputStream());
         }
-        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        response.setHeader("Content-Disposition",
-            "attachment; filename=\"reservio-" + from + "-" + to + ".xlsx\"");
-        response.setHeader("Cache-Control", "no-store");
-        reports.write(from, to, response.getOutputStream());
     }
 }

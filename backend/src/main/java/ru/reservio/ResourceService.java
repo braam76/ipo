@@ -1,7 +1,7 @@
 package ru.reservio;
 
 import java.util.List;
-import org.springframework.data.domain.Sort;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -11,21 +11,34 @@ import static org.springframework.http.HttpStatus.*;
 @Transactional
 class ResourceService {
     private final ResourceRepository resources;
+    private final CurrentAccount account;
 
-    ResourceService(ResourceRepository resources) {
+    ResourceService(ResourceRepository resources, CurrentAccount account) {
+        this.account = account;
         this.resources = resources;
     }
 
     List<Resource> list() {
-        return resources.findAll(Sort.by("id"));
+        return resources.findByEnterpriseIdOrderById(account.enterpriseId());
+    }
+
+    void requireAvailable(Set<Long> ids, Set<Long> previous) {
+        if (ids.isEmpty()) return;
+        var rows = resources.lockRows(account.enterpriseId(), ids);
+        if (rows.size() != ids.size()) throw missing();
+        for (var row : rows) {
+            if (row.getArchived() && !previous.contains(row.getId())) {
+                throw new ResponseStatusException(CONFLICT, "Нельзя добавить ресурс из архива");
+            }
+        }
     }
 
     Resource get(long id) {
-        return resources.findById(id).orElseThrow(ResourceService::missing);
+        return resources.findByEnterpriseIdAndId(account.enterpriseId(), id).orElseThrow(ResourceService::missing);
     }
 
     Resource lock(long id) {
-        return get(resources.lockId(id).orElseThrow(ResourceService::missing));
+        return get(resources.lockId(account.enterpriseId(), id).orElseThrow(ResourceService::missing));
     }
 
     private static ResponseStatusException missing() {
@@ -34,8 +47,9 @@ class ResourceService {
 
     Resource save(Long id, ResourceInput input) {
         Resource item = id == null ? new Resource() : lock(id);
-        if (item.used && !item.unit.equals(input.unit().strip())) {
-            throw new ResponseStatusException(CONFLICT, "Единица уже использовалась и не может быть изменена");
+        if (id == null) item.enterpriseId = account.enterpriseId();
+        if (item.used && (!item.unit.equals(input.unit().strip()) || !item.kind.equals(input.kind()))) {
+            throw new ResponseStatusException(CONFLICT, "Нельзя менять вид и единицу используемого ресурса");
         }
         item.name = input.name().strip();
         item.kind = input.kind();

@@ -1,78 +1,50 @@
 package ru.reservio;
 
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.util.*;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.*;
 
-record LineInput(@NotNull Long id, @NotNull @Positive @Digits(integer=12, fraction=6) BigDecimal amount) {}
-record UsageInput(@NotNull @PositiveOrZero Integer revision, @NotNull @Size(max=500) String reason,
-                  @NotNull List<@NotNull @Valid LineInput> rows) {}
-record RowView(Long id, String amount) {}
-record VisitView(Long id, String date, String time, String client, String service,
-                 String master, int revision, List<RowView> rows) {}
+record UsageInput(
+    @NotNull(message = "Выберите ресурс") @Positive(message = "Неверный код ресурса") Long id,
+    @NotNull(message = "Укажите количество")
+    @Pattern(regexp = "[0-9]{1,12}([.][0-9]{1,6})?", message = "Количество: до 12 цифр и 6 знаков после запятой")
+    String amount) {}
 
 @Service
 class UsageService {
-    private final VisitRepository visits;
-    private final RevisionRepository revisions;
     private final ResourceService resources;
 
-    UsageService(VisitRepository visits, RevisionRepository revisions, ResourceService resources) {
-        this.visits = visits;
-        this.revisions = revisions;
+    UsageService(ResourceService resources) {
         this.resources = resources;
     }
 
-    @Transactional(readOnly = true)
-    List<VisitView> list() {
-        Map<Long, UsageRevision> latest = new HashMap<>();
-        for (var r : revisions.latest()) latest.put(r.visit.id, r);
-        return visits.findAll(Sort.by("startedAt")).stream().map(v -> {
-            var current = latest.get(v.id);
-            var rows = current == null ? null : current.lines.stream().map(l ->
-                new RowView(l.resource.id, l.amount.stripTrailingZeros().toPlainString().replace('.', ','))
-            ).toList();
-            return new VisitView(v.id, v.startedAt.toLocalDate().toString(), v.startedAt.toLocalTime().toString(),
-                v.client, v.service, v.master, current == null ? 0 : current.revision, rows);
-        }).toList();
+    static void checkVersion(Integer supplied, int current) {
+        if (supplied == null) {
+            throw new ResponseStatusException(BAD_REQUEST, "Не указана версия записи");
+        }
+        if (supplied != current) {
+            throw new ResponseStatusException(CONFLICT, "Запись уже изменена. Обновите данные и повторите ввод");
+        }
     }
 
-    @Transactional
-    void record(long id, UsageInput input) {
-        Visit visit = visits.findForUpdateById(id).orElseThrow(() ->
-            new ResponseStatusException(NOT_FOUND, "Визит не найден"));
-        var previous = revisions.findFirstByVisitOrderByRevisionDesc(visit).orElse(null);
-        if (input.revision() != (previous == null ? 0 : previous.revision)) {
-            throw new ResponseStatusException(CONFLICT, "Расход уже изменён. Обновите журнал");
-        }
-        if (previous != null && input.reason().isBlank()) {
-            throw new ResponseStatusException(BAD_REQUEST, "Нужна причина исправления");
-        }
-        var next = new UsageRevision();
-        next.visit = visit;
-        next.revision = input.revision() + 1;
-        next.reason = input.reason().strip();
-        // Блокируем ресурсы в одинаковом порядке для всех визитов.
-        var amounts = new TreeMap<Long, BigDecimal>();
-        for (var line : input.rows()) {
-            if (amounts.put(line.id(), line.amount()) != null) {
+    Map<Long, BigDecimal> amounts(List<UsageInput> rows, Set<Long> previous, Set<Long> normed) {
+        var amounts = new LinkedHashMap<Long, BigDecimal>();
+        for (var row : rows) {
+            var amount = new BigDecimal(row.amount());
+            if (amount.signum() == 0 && !normed.contains(row.id())) {
+                throw new ResponseStatusException(BAD_REQUEST, "Ноль допустим только для расхода по норме");
+            }
+            if (amounts.put(row.id(), amount) != null) {
                 throw new ResponseStatusException(BAD_REQUEST, "Ресурс повторяется");
             }
         }
-        amounts.forEach((key, amount) -> {
-            Resource resource = resources.lock(key);
-            if (resource.archived && (previous == null || previous.lines.stream()
-                    .noneMatch(l -> l.resource.equals(resource)))) {
-                throw new ResponseStatusException(CONFLICT, "Ресурс в архиве");
-            }
-            next.lines.add(new UsageLine(resource, amount));
-        });
-        revisions.save(next);
+        resources.requireAvailable(amounts.keySet(), previous);
+        if (!amounts.keySet().containsAll(normed)) {
+            throw new ResponseStatusException(BAD_REQUEST, "Сохраните все позиции шаблона. Для неиспользованных укажите ноль");
+        }
+        return amounts;
     }
 }
