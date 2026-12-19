@@ -3,6 +3,7 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 .env*
+!/.env.example
 .idea/
 *.iml
 application-local.properties
