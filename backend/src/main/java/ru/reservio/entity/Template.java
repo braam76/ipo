@@ -3,9 +3,14 @@ package ru.reservio.entity;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(
     uniqueConstraints = @UniqueConstraint(name = "template_enterprise_id_id_key", columnNames = {"enterprise_id", "id"}),
@@ -30,18 +35,9 @@ public class Template {
     @OrderBy("id.resourceId")
     private List<ResourceNorm> norms = new ArrayList<>();
 
-    protected Template() {}
-
     public Template(Enterprise enterprise) {
         this.enterprise = enterprise;
     }
-
-    public Long getId() { return id; }
-    public Enterprise getEnterprise() { return enterprise; }
-    public String getName() { return name; }
-    public boolean isArchived() { return archived; }
-    public int getVersion() { return version; }
-    public List<ResourceNorm> getNorms() { return norms; }
 
     public void update(String name, boolean archived) {
         this.name = name;

@@ -2,10 +2,15 @@ package ru.reservio.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.Check;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(indexes = @Index(name = "usage_by_resource", columnList = "resource_id"))
 @Check(constraints = "norm_quantity > 0 and (actual_quantity > 0 or (norm_quantity is not null and actual_quantity = 0))")
@@ -24,12 +29,12 @@ public class ResourceUsage {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Enterprise enterprise;
+    @Getter
     @Column(precision = 18, scale = 6, updatable = false)
     private BigDecimal normQuantity;
+    @Getter @Setter
     @Column(nullable = false, precision = 18, scale = 6)
     private BigDecimal actualQuantity;
-
-    protected ResourceUsage() {}
 
     public ResourceUsage(Visit visit, Resource resource, BigDecimal norm, BigDecimal actual) {
         this.visit = visit;
@@ -40,7 +45,4 @@ public class ResourceUsage {
     }
 
     public long getResourceId() { return resource.getId(); }
-    public BigDecimal getNormQuantity() { return normQuantity; }
-    public BigDecimal getActualQuantity() { return actualQuantity; }
-    public void setActualQuantity(BigDecimal amount) { this.actualQuantity = amount; }
 }

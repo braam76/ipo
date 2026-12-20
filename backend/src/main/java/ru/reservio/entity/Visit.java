@@ -4,9 +4,14 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(
     uniqueConstraints = @UniqueConstraint(name = "visit_enterprise_id_id_key", columnNames = {"enterprise_id", "id"}),
@@ -21,6 +26,7 @@ public class Visit {
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     private Enterprise enterprise;
+    @Getter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(updatable = false, foreignKey = @ForeignKey(foreignKeyDefinition = Template.TENANT_FK))
     private Template template;
@@ -37,21 +43,12 @@ public class Visit {
     @OrderBy("id.resourceId")
     private List<ResourceUsage> usages = new ArrayList<>();
 
-    protected Visit() {}
-
     public Visit(Enterprise enterprise, Template template) {
         this.enterprise = enterprise;
         this.template = template;
     }
 
-    public Long getId() { return id; }
-    public Enterprise getEnterprise() { return enterprise; }
     public Long getTemplateId() { return template == null ? null : template.getId(); }
-    public String getName() { return name; }
-    public LocalDate getDate() { return date; }
-    public String getComment() { return comment; }
-    public int getVersion() { return version; }
-    public List<ResourceUsage> getUsages() { return usages; }
 
     public void update(String name, LocalDate date, String comment) {
         this.name = name;

@@ -4,17 +4,16 @@ import ru.reservio.dto.UsageInput;
 import ru.reservio.entity.Resource;
 import java.math.BigDecimal;
 import java.util.*;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Service
 class UsageService {
     private final ResourceService resources;
-
-    UsageService(ResourceService resources) {
-        this.resources = resources;
-    }
 
     static void checkVersion(Integer supplied, int current) {
         if (supplied == null) {

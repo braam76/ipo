@@ -6,17 +6,16 @@ import ru.reservio.service.VisitService;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/visits")
 class VisitController {
     private final VisitService service;
-
-    VisitController(VisitService service) {
-        this.service = service;
-    }
 
     @GetMapping
     public List<VisitView> list() {

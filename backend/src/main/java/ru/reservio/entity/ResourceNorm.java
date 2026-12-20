@@ -2,10 +2,15 @@ package ru.reservio.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.Check;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(indexes = @Index(name = "norms_by_resource", columnList = "resource_id"))
 @Check(constraints = "quantity > 0")
@@ -24,10 +29,9 @@ public class ResourceNorm {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Enterprise enterprise;
+    @Getter @Setter
     @Column(nullable = false, precision = 18, scale = 6)
     private BigDecimal quantity;
-
-    protected ResourceNorm() {}
 
     public ResourceNorm(Template template, Resource resource, BigDecimal quantity) {
         this.template = template;
@@ -37,6 +41,4 @@ public class ResourceNorm {
     }
 
     public long getResourceId() { return resource.getId(); }
-    public BigDecimal getQuantity() { return quantity; }
-    public void setQuantity(BigDecimal quantity) { this.quantity = quantity; }
 }

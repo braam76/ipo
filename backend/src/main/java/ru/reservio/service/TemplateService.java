@@ -1,6 +1,8 @@
 package ru.reservio.service;
 
 import java.util.*;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,6 +14,7 @@ import ru.reservio.repository.TemplateRepository;
 import ru.reservio.repository.VisitRepository;
 import static org.springframework.http.HttpStatus.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Service
 @Transactional
 public class TemplateService {
@@ -19,13 +22,6 @@ public class TemplateService {
     private final VisitRepository visits;
     private final CurrentAccount account;
     private final UsageService usage;
-
-    TemplateService(TemplateRepository templates, VisitRepository visits, CurrentAccount account, UsageService usage) {
-        this.templates = templates;
-        this.visits = visits;
-        this.account = account;
-        this.usage = usage;
-    }
 
     @Transactional(readOnly = true)
     public List<TemplateView> list() {

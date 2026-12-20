@@ -3,6 +3,8 @@ package ru.reservio.config;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -11,15 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.reservio.entity.*;
 
 /** Контрольный пример курсовой. Все организации, пароли и нормы учебные. */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Component
 class DataInitializer implements ApplicationRunner {
     private final EntityManager em;
     private final PasswordEncoder passwords;
-
-    DataInitializer(EntityManager em, PasswordEncoder passwords) {
-        this.em = em;
-        this.passwords = passwords;
-    }
 
     @Override
     @Transactional

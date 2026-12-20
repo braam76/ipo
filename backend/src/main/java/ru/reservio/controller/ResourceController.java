@@ -6,17 +6,16 @@ import ru.reservio.service.ResourceService;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import static org.springframework.http.HttpStatus.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/resources")
 class ResourceController {
     private final ResourceService service;
-
-    ResourceController(ResourceService service) {
-        this.service = service;
-    }
 
     @GetMapping
     public List<ResourceView> list() {

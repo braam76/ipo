@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.jpa.HibernateHints;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Repository;
@@ -13,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import ru.reservio.dto.ReportDeviation;
 import ru.reservio.dto.ReportPeriod;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Repository
 public class ReportRepository {
     public record ResourceRow(Long id, String name, String kind, String unit, Boolean archived) {}
@@ -38,10 +41,6 @@ public class ReportRepository {
         """;
 
     private final EntityManager em;
-
-    ReportRepository(EntityManager em) {
-        this.em = em;
-    }
 
     public void resources(long company, Consumer<ResourceRow> accept) {
         var query = em.createQuery("""

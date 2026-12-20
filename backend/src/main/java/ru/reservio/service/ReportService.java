@@ -7,21 +7,19 @@ import ru.reservio.repository.ReportRepository;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Service
 @Transactional(readOnly = true)
 public class ReportService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private final ReportRepository repository;
     private final CurrentAccount account;
-
-    ReportService(ReportRepository repository, CurrentAccount account) {
-        this.repository = repository;
-        this.account = account;
-    }
 
     public List<ReportDeviation> preview(ReportPeriod period) {
         return repository.preview(account.enterpriseId(), period);

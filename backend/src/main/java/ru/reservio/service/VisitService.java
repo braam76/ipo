@@ -2,6 +2,8 @@ package ru.reservio.service;
 
 import java.math.BigDecimal;
 import java.util.*;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,6 +14,7 @@ import ru.reservio.entity.Visit;
 import ru.reservio.repository.VisitRepository;
 import static org.springframework.http.HttpStatus.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Service
 @Transactional
 public class VisitService {
@@ -19,13 +22,6 @@ public class VisitService {
     private final CurrentAccount account;
     private final TemplateService templates;
     private final UsageService usage;
-
-    VisitService(VisitRepository visits, CurrentAccount account, TemplateService templates, UsageService usage) {
-        this.visits = visits;
-        this.account = account;
-        this.templates = templates;
-        this.usage = usage;
-    }
 
     @Transactional(readOnly = true)
     public List<VisitView> list() {

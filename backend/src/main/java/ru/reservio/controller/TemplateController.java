@@ -6,17 +6,16 @@ import ru.reservio.service.TemplateService;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/templates")
 class TemplateController {
     private final TemplateService service;
-
-    TemplateController(TemplateService service) {
-        this.service = service;
-    }
 
     @GetMapping
     public List<TemplateView> list() {

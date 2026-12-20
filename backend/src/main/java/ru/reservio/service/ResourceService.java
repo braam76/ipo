@@ -2,6 +2,8 @@ package ru.reservio.service;
 
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -11,16 +13,12 @@ import ru.reservio.entity.Resource;
 import ru.reservio.repository.ResourceRepository;
 import static org.springframework.http.HttpStatus.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Service
 @Transactional
 public class ResourceService {
     private final ResourceRepository resources;
     private final CurrentAccount account;
-
-    ResourceService(ResourceRepository resources, CurrentAccount account) {
-        this.account = account;
-        this.resources = resources;
-    }
 
     @Transactional(readOnly = true)
     public List<ResourceView> list() {

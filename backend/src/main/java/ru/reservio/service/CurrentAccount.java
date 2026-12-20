@@ -1,6 +1,8 @@
 package ru.reservio.service;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,17 +15,13 @@ import ru.reservio.entity.Account;
 import ru.reservio.entity.Enterprise;
 import ru.reservio.repository.AccountRepository;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Component
 @RequestScope
 public class CurrentAccount {
     private final HttpServletRequest request;
     private final AccountRepository accounts;
     private Account account;
-
-    CurrentAccount(HttpServletRequest request, AccountRepository accounts) {
-        this.request = request;
-        this.accounts = accounts;
-    }
 
     private Account current() {
         if (account == null) {

@@ -1,9 +1,14 @@
 package ru.reservio.entity;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Check;
 import org.hibernate.annotations.ColumnDefault;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(
     uniqueConstraints = @UniqueConstraint(name = "resource_enterprise_id_id_key", columnNames = {"enterprise_id", "id"}),
@@ -17,6 +22,7 @@ public class Resource {
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Getter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(updatable = false)
     private Enterprise enterprise;
@@ -29,17 +35,9 @@ public class Resource {
     @ColumnDefault("false")
     private boolean archived;
 
-    protected Resource() {}
-
     public Resource(Enterprise enterprise) {
         this.enterprise = enterprise;
     }
-
-    public Long getId() { return id; }
-    public String getName() { return name; }
-    public String getKind() { return kind; }
-    public String getUnit() { return unit; }
-    public boolean isArchived() { return archived; }
 
     public void update(String name, String kind, String unit, boolean archived) {
         this.name = name;

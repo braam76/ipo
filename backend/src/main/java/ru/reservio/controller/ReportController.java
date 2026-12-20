@@ -10,16 +10,15 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api")
 class ReportController {
     private final ReportService reports;
-
-    ReportController(ReportService reports) {
-        this.reports = reports;
-    }
 
     @GetMapping("/reports/resources.xlsx")
     public void resources(HttpServletResponse response) throws IOException {
