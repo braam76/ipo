@@ -1,4 +1,4 @@
-package ru.reservio;
+package ru.reservio.service;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -16,7 +16,7 @@ import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.xssf.usermodel.XSSFFont;
 
 /** A bounded row window and a workbook-wide style palette keep exports independent of row count. */
-final class ReportBook implements Closeable {
+public final class ReportBook implements Closeable {
     private static final String NAVY = "1B3448", GREEN = "166259", SLATE = "41596B", WHITE = "FFFFFF";
     private final SXSSFWorkbook workbook = new SXSSFWorkbook(100);
     private final XSSFFont normal = font(10, false, NAVY);
@@ -45,7 +45,7 @@ final class ReportBook implements Closeable {
         return percent == null ? null : new Rate(percent.movePointLeft(2));
     }
 
-    ReportBook() {
+    public ReportBook() {
         workbook.setCompressTempFiles(true);
         var formats = workbook.createDataFormat();
         for (int stripe = 0; stripe < body.length; stripe++) {
@@ -72,7 +72,7 @@ final class ReportBook implements Closeable {
         return new Form(workbook.createSheet(name), landscape, widths);
     }
 
-    void write(OutputStream output) throws IOException {
+    public void write(OutputStream output) throws IOException {
         workbook.write(output);
     }
 

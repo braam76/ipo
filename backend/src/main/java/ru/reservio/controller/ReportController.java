@@ -1,4 +1,9 @@
-package ru.reservio;
+package ru.reservio.controller;
+
+import ru.reservio.dto.ReportPeriod;
+import ru.reservio.dto.ReportDeviation;
+import ru.reservio.service.ReportBook;
+import ru.reservio.service.ReportService;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;

@@ -1,17 +1,12 @@
-package ru.reservio;
+package ru.reservio.service;
 
-import jakarta.validation.constraints.*;
+import ru.reservio.dto.UsageInput;
+import ru.reservio.entity.Resource;
 import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import static org.springframework.http.HttpStatus.*;
-
-record UsageInput(
-    @NotNull(message = "Выберите ресурс") @Positive(message = "Неверный код ресурса") Long id,
-    @NotNull(message = "Укажите количество")
-    @Pattern(regexp = "[0-9]{1,12}([.][0-9]{1,6})?", message = "Количество: до 12 цифр и 6 знаков после запятой")
-    String amount) {}
 
 @Service
 class UsageService {
@@ -30,8 +25,10 @@ class UsageService {
         }
     }
 
-    Map<Long, BigDecimal> amounts(List<UsageInput> rows, Set<Long> previous, Set<Long> normed) {
-        var amounts = new LinkedHashMap<Long, BigDecimal>();
+    record Amount(Resource resource, BigDecimal quantity) {}
+
+    Map<Long, Amount> amounts(List<UsageInput> rows, Set<Long> previous, Set<Long> normed) {
+        var amounts = new HashMap<Long, BigDecimal>();
         for (var row : rows) {
             var amount = new BigDecimal(row.amount());
             if (amount.signum() == 0 && !normed.contains(row.id())) {
@@ -41,10 +38,15 @@ class UsageService {
                 throw new ResponseStatusException(BAD_REQUEST, "Ресурс повторяется");
             }
         }
-        resources.requireAvailable(amounts.keySet(), previous);
+        var available = resources.requireAvailable(amounts.keySet(), previous);
         if (!amounts.keySet().containsAll(normed)) {
             throw new ResponseStatusException(BAD_REQUEST, "Сохраните все позиции шаблона. Для неиспользованных укажите ноль");
         }
-        return amounts;
+        var result = new LinkedHashMap<Long, Amount>();
+        for (Resource resource : available) {
+            long id = resource.getId();
+            result.put(id, new Amount(resource, amounts.get(id)));
+        }
+        return result;
     }
 }

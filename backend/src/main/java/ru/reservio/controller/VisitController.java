@@ -1,4 +1,8 @@
-package ru.reservio;
+package ru.reservio.controller;
+
+import ru.reservio.dto.VisitInput;
+import ru.reservio.dto.VisitView;
+import ru.reservio.service.VisitService;
 
 import jakarta.validation.Valid;
 import java.util.List;

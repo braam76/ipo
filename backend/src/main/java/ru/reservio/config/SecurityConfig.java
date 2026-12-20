@@ -1,10 +1,10 @@
-package ru.reservio;
+package ru.reservio.config;
 
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.jdbc.core.JdbcTemplate;
+import ru.reservio.repository.AccountRepository;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -20,14 +20,11 @@ class SecurityConfig {
     }
 
     @Bean
-    UserDetailsService accounts(JdbcTemplate jdbc) {
-        return login -> jdbc.query("""
-                select a.login, a.password_hash from account a
-                join enterprise e on e.id = a.enterprise_id
-                where a.login = ? and a.active and e.active
-                """, (rs, row) -> User.withUsername(rs.getString("login"))
-                .password(rs.getString("password_hash")).roles("ADMIN").build(), login)
-            .stream().findFirst().orElseThrow(() -> new UsernameNotFoundException("Учётная запись не найдена"));
+    UserDetailsService accounts(AccountRepository accounts) {
+        return login -> accounts.findByLoginAndActiveTrueAndEnterpriseActiveTrue(login)
+            .map(account -> User.withUsername(account.getLogin())
+                .password(account.getPasswordHash()).roles("ADMIN").build())
+            .orElseThrow(() -> new UsernameNotFoundException("Учётная запись не найдена"));
     }
 
     @Bean

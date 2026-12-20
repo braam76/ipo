@@ -1,4 +1,8 @@
-package ru.reservio;
+package ru.reservio.controller;
+
+import ru.reservio.dto.TemplateInput;
+import ru.reservio.dto.TemplateView;
+import ru.reservio.service.TemplateService;
 
 import jakarta.validation.Valid;
 import java.util.List;

@@ -1,4 +1,4 @@
-package ru.reservio;
+package ru.reservio.exception;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
