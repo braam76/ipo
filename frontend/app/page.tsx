@@ -1,206 +1,213 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Boxes, CalendarDays, Check, ChevronRight, ClipboardList, Download, FileSpreadsheet, Layers, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import { load, Resource, Row, Store, types, Visit } from './data';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, Boxes, Building2, ClipboardList, Download, FileSpreadsheet, Layers, LogOut, Pencil, Plus, Search, Settings, X } from 'lucide-react';
+import { Account, download, exceeds, get, load, message, mutate, Session, Store, types } from './data';
+import { Edit, Editor } from './editor';
+import { Dates, Reports } from './reports';
 
-type Save = (path: string, method: string, body: unknown, onError: (message: string) => void) => void;
-const blank: Resource = { id: 0, name: '', kind: types[0], unit: '' };
+const sections = {
+  visits: { title: 'Визиты', action: 'Новый визит', icon: ClipboardList },
+  templates: { title: 'Шаблоны', action: 'Новый шаблон', icon: Layers },
+  resources: { title: 'Ресурсы', action: 'Новый ресурс', icon: Boxes },
+  reports: { title: 'Отчёты', action: '', icon: FileSpreadsheet },
+};
+type Section = keyof typeof sections;
+const brand = <div className="brand"><Layers />Reservio</div>;
 
-function Modal({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-  return <dialog ref={ref} aria-labelledby="title" onCancel={close}>
-    <div className="bar"><h2 id="title">{title}</h2><button aria-label="Закрыть" onClick={close}><X /></button></div>
-    {children}
-  </dialog>;
-}
-
-function Usage({ visit, store, save, close }: { visit: Visit; store: Store; save: Save; close: () => void }) {
-  const before = visit.rows;
-  const [rows, setRows] = useState<Row[]>(before ?? []);
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
-  const available = store.resources.filter(r => !r.archived || before?.some(row => row.id === r.id));
-  const unused = available.find(r => !rows.some(row => row.id === r.id));
-  function update(next: Row[]) { setRows(next); setError(''); }
-  function change(index: number, patch: Partial<Row>) {
-    update(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
-  }
-  function submit() {
-    if (new Set(rows.map(r => r.id)).size !== rows.length) return setError('Ресурс повторяется. Оставьте одну строку для каждого ресурса.');
-    const invalid = rows.findIndex(r => !/^\d+([.,]\d+)?$/.test(r.amount) || !/[1-9]/.test(r.amount));
-    if (invalid >= 0) return setError(`Строка ${invalid + 1}: введите количество больше нуля, например 2,5.`);
-    if (before && !reason.trim()) return setError('Укажите причину исправления.');
-    save(`/visits/${visit.id}/usage`, 'PUT', {
-      revision: visit.revision, reason: reason.trim(),
-      rows: rows.map(row => ({ ...row, amount: row.amount.replace(',', '.') })),
-    }, setError);
-  }
-  return <Modal title={before ? 'Изменить расход' : 'Учесть расход'} close={close}>
-    <div className="summary"><strong>№ {visit.id} · {visit.client}</strong><p>{visit.time} · {visit.service} · {visit.master}</p></div>
-    <form onSubmit={e => { e.preventDefault(); submit(); }}>
-      <h3>Ресурсы за весь визит</h3>
-      {rows.map(({ id, amount }, i) => <div className="line" key={i}>
-        <label>Ресурс<select value={id} onChange={e => change(i, { id: Number(e.target.value), amount: '' })}>
-          {available.map(r => <option key={r.id} value={r.id}>{r.name}{r.archived && ' (архив)'}</option>)}
-        </select></label>
-        <label>Количество<span className="amount"><input inputMode="decimal" placeholder="0" value={amount} onChange={e => change(i, { amount: e.target.value })} /><span>{available.find(r => r.id === id)?.unit}</span></span></label>
-        <button type="button" className="danger" aria-label={`Удалить строку ${i+1}`} onClick={() => update(rows.filter((_, n) => n !== i))}><Trash2 /></button>
-      </div>)}
-      {!rows.length && <p>Если ничего не использовали, сохраните визит без расхода.</p>}
-      <button className="link" type="button" disabled={!unused} onClick={() => unused && update([...rows, { id: unused.id, amount: '' }])}><Plus />Добавить строку</button>
-      {before && <label>Причина исправления<input placeholder="Что изменилось?" value={reason} onChange={e => { setReason(e.target.value); setError(''); }} /></label>}
-      {error && <p role="alert">{error}</p>}
-      <footer><button type="button" onClick={close}>Отмена</button><button className="primary"><Check />{rows.length ? 'Сохранить расход' : 'Сохранить без расхода'}</button></footer>
-    </form>
-  </Modal>;
-}
-
-function CatalogForm({ resource, store, save, close }: { resource: Resource; store: Store; save: Save; close: () => void }) {
-  const [draft, setDraft] = useState(resource);
-  const [error, setError] = useState('');
-  const used = resource.used;
-  function submit() {
-    const name = draft.name.trim(), unit = draft.unit.trim();
-    if (!name || !unit) return setError('Заполните название и единицу измерения.');
-    if (store.resources.some(r => r.id !== draft.id && r.name.toLowerCase() === name.toLowerCase())) return setError('Такое название уже есть в справочнике.');
-    save(draft.id ? `/resources/${draft.id}` : '/resources', draft.id ? 'PUT' : 'POST',
-      { name, unit, kind: draft.kind, archived: !!draft.archived }, setError);
-  }
-  function remove() {
-    if (!used && !confirm(`Удалить «${resource.name}»?`)) return;
-    const { name, kind, unit, archived } = resource;
-    save(`/resources/${resource.id}`, used ? 'PUT' : 'DELETE',
-      used ? { name, kind, unit, archived: !archived } : undefined, setError);
-  }
-  return <Modal title={draft.id ? 'Изменить ресурс' : 'Новый ресурс'} close={close}>
-    <form onSubmit={e => { e.preventDefault(); submit(); }}>
-      <label>Название<input maxLength={70} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
-      <div className="line"><label>Вид ресурса<select value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value })}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
-      <label>Единица<input maxLength={8} disabled={used} value={draft.unit} onChange={e => setDraft({ ...draft, unit: e.target.value })} /></label></div>
-      {used && <p>После первого использования единицу менять нельзя. Архив сохраняет историю расхода.</p>}
-      {error && <p role="alert">{error}</p>}
-      <footer>{!!draft.id && <button className="danger" type="button" onClick={remove}>{used ? resource.archived ? 'Вернуть' : 'В архив' : 'Удалить'}</button>}<button type="button" onClick={close}>Отмена</button><button className="primary">Сохранить</button></footer>
-    </form>
-  </Modal>;
-}
-
-function Report({ first, last, close }: { first: string; last: string; close: () => void }) {
-  const [from, setFrom] = useState(first);
-  const [to, setTo] = useState(last);
+function Login({ csrf, refresh }: { csrf: string; refresh: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const reversed = from > to && !!to;
-
-  async function download() {
+  async function login(form: FormData) {
+    if (busy) return;
     setBusy(true);
     setError('');
+    const credentials = new URLSearchParams({ username: String(form.get('username')).trim(), password: String(form.get('password')) });
     try {
-      const response = await fetch(`/api/reports/usage.xlsx?${new URLSearchParams({ from, to })}`);
-      if (!response.ok) {
-        setError(response.status === 400 ? 'Проверьте даты периода.' : 'Сервер не смог создать отчёт.');
-        return;
-      }
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(await response.blob());
-      link.download = `reservio-${from}-${to}.xlsx`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      close();
-    } catch {
-      setError('Не удалось скачать отчёт. Проверьте соединение.');
-    } finally {
+      await mutate(csrf, 'login', 'POST', credentials);
+      refresh();
+    } catch (reason) {
+      setError(message(reason));
       setBusy(false);
     }
   }
-
-  return <Modal title="Расход ресурсов" close={close}>
-    <form onSubmit={e => { e.preventDefault(); void download(); }}>
-      <p>Все визиты за период, включая обе даты. Фильтры журнала не применяются.</p>
-      <label>С<input type="date" required value={from} onChange={e => setFrom(e.target.value)} /></label>
-      <label>По<input type="date" required value={to} onChange={e => setTo(e.target.value)} /></label>
-      <div className="summary"><strong>Книга Excel · 2 листа</strong>
-        <p>Расход по записям и итоги отдельно для каждого ресурса.</p></div>
-      {reversed ? <p role="alert">Дата начала позже даты окончания.</p> : error && <p role="alert">{error}</p>}
-      <footer><button type="button" onClick={close}>Отмена</button>
-        <button className="primary" disabled={busy || reversed}><Download />{busy ? 'Формирование…' : 'Скачать XLSX'}</button>
-      </footer>
+  return <main className="login">
+    <div className="intro">{brand}<div><h1>Учёт расхода<br />ресурсов</h1><p>Визиты, нормы и отчёты предприятия</p></div></div>
+    <form onSubmit={e => { e.preventDefault(); login(new FormData(e.currentTarget)); }}>
+      <h2>Вход в систему</h2>
+      <label>Логин<input autoFocus autoComplete="username" name="username" required /></label>
+      <label>Пароль<input type="password" autoComplete="current-password" name="password" required /></label>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>{busy ? 'Вход…' : 'Войти'}<ArrowRight /></button>
+      <small>Демонстрационные логины: <b>barber</b> и <b>clinic</b></small>
     </form>
-  </Modal>;
+  </main>;
+}
+
+const allDates = { from: '', to: '' };
+function Records({ section, store, open }: { section: keyof Store; store: Store; open: (edit: Edit) => void }) {
+  const [query, setQuery] = useState('');
+  const [resource, setResource] = useState('');
+  const [kind, setKind] = useState('');
+  const [status, setStatus] = useState('');
+  const [period, setPeriod] = useState(allDates);
+  const [error, setError] = useState('');
+  const visits = section === 'visits';
+  const catalog = section === 'resources';
+  const needle = query.trim().toLowerCase();
+  const resources = new Map(store.resources.map(r => [r.id, r]));
+  const templates = new Map(store.templates.map(t => [t.id, t.name]));
+  const invalid = period.to && period.from > period.to;
+  const records = store[section].filter(item => {
+    if (!item.name.toLowerCase().includes(needle) &&
+        !(visits && String(item.id) === needle.replace(/^№\s*/, ''))) return false;
+    if ('archived' in item && status && item.archived !== (status === 'archive')) return false;
+    if ('kind' in item) return !kind || item.kind === kind;
+    if (resource && !item.rows.some(row => row.id === Number(resource))) return false;
+    return !('date' in item) || (item.date >= period.from && (!period.to || item.date <= period.to));
+  });
+  const headings = visits ? ['Дата', 'Визит', 'Расход', 'Состояние'] : catalog ? ['Ресурс', 'Вид', 'Единица', 'Статус'] : ['Шаблон', 'Нормы на визит', 'Статус'];
+  return <section className="panel">
+    <div className="filters pad">
+      <label className="search">Поиск<div><Search /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={visits ? 'Название или номер' : 'По названию'} /></div></label>
+      {catalog ? <label>Вид<select value={kind} onChange={e => setKind(e.target.value)}><option value="">Все виды</option>{types.map(t => <option key={t}>{t}</option>)}</select></label>
+        : <label>Ресурс<select value={resource} onChange={e => setResource(e.target.value)}><option value="">Все ресурсы</option>{store.resources.map(r => <option key={r.id} value={r.id}>{r.name}, {r.unit}</option>)}</select></label>}
+      {visits ? <Dates period={period} setPeriod={setPeriod} /> : <label>Статус<select value={status} onChange={e => setStatus(e.target.value)}>
+        <option value="">Все статусы</option><option value="active">Активные</option><option value="archive">В архиве</option>
+      </select></label>}
+      <button className="icon" title="Сбросить фильтры" aria-label="Сбросить фильтры" disabled={!query && !kind && !resource && !status && !period.from && !period.to} onClick={() => {
+        setQuery(''); setResource(''); setKind(''); setStatus(''); setPeriod(allDates);
+      }}><X /></button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {invalid ? <p role="alert">Дата начала позже даты окончания</p> : !records.length ? <p className="empty">{store[section].length ? 'По заданным условиям ничего не найдено' : 'Здесь пока нет записей'}</p> : <>
+      <table className="records"><thead><tr>{headings.map(text => <th key={text}>{text}</th>)}<th aria-label="Действия" /></tr></thead>
+        <tbody>{records.map(item => {
+          const edit: Edit = 'date' in item ? { kind: 'visits', item } : 'kind' in item ? { kind: 'resources', item } : { kind: 'templates', item };
+          const excess = 'date' in item && item.rows.some(row => exceeds(row.amount, row.norm));
+          return <tr key={item.id}>
+            {'date' in item && <td className="date">{item.date.split('-').reverse().join('.')}<small>№ {item.id}</small></td>}
+            <td><button className="link" onClick={() => open(edit)}>{item.name}</button>
+              {'date' in item && <small>{item.templateId ? templates.get(item.templateId) : 'Без шаблона'}</small>}
+            </td>
+            {'kind' in item ? <><td>{item.kind}</td><td>{item.unit}</td></> : <td className="summary">
+              {item.rows.length ? item.rows.map(row => {
+                const r = resources.get(row.id)!;
+                return <div key={row.id}><span>{r.name}</span><b>{row.amount.replace('.', ',')} {r.unit}</b></div>;
+              }) : 'Без расхода'}
+            </td>}
+            <td>{'archived' in item ? <span className={item.archived ? 'tag' : 'tag good'}>{item.archived ? 'В архиве' : 'Активен'}</span>
+              : <><span className={excess ? 'tag warn' : item.templateId ? 'tag good' : 'tag'}>{excess ? 'Перерасход' : item.templateId ? 'В пределах норм' : item.rows.length ? 'Без норм' : 'Без расхода'}</span>
+                {item.comment && <small>{item.comment}</small>}</>}
+            </td>
+            <td><div className="actions">{'date' in item && <button className="icon" title="Карточка визита XLSX" aria-label={`Скачать карточку: ${item.name}`} onClick={() => {
+              setError(''); download(`visits/${item.id}/card.xlsx`, `Визит №${item.id}`).catch(reason => setError(message(reason)));
+            }}><Download /></button>}
+              <button className="icon" title="Изменить" aria-label={`Изменить: ${item.name}`} onClick={() => open(edit)}><Pencil /></button>
+            </div></td>
+          </tr>;
+        })}</tbody>
+      </table>
+      <small className="count">Показано: {records.length} из {store[section].length}</small>
+    </>}
+  </section>;
+}
+
+function Workspace({ account, csrf, refresh }: { account: Account; csrf: string; refresh: () => void }) {
+  const [section, setSection] = useState<Section>('visits');
+  const [edit, setEdit] = useState<Edit>();
+  const [store, setStore] = useState<Store>();
+  const [enterprise, setEnterprise] = useState(account.enterprise);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    Promise.all([load(signal), revision ? get<Session>('session', signal) : null]).then(([data, session]) => {
+      if (signal.aborted) return;
+      if (session && session.account?.enterprise.id !== account.enterprise.id) return refresh();
+      if (session?.account) setEnterprise(session.account.enterprise);
+      setStore(data);
+    }).catch(reason => { if (!signal.aborted) setError(message(reason)); });
+    return () => controller.abort();
+  }, [revision, account, refresh]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  async function logout() {
+    setLeaving(true);
+    try {
+      await mutate(csrf, 'logout', 'POST');
+      refresh();
+    } catch (reason) {
+      setLeaving(false);
+      setError(message(reason));
+    }
+  }
+  return <div className="workspace">
+    <aside>{brand}
+      <nav aria-label="Разделы">{(Object.keys(sections) as Section[]).map(key => {
+        const { icon: Icon, title } = sections[key];
+        return <button key={key} aria-current={section === key ? 'page' : undefined} onClick={() => setSection(key)}><Icon />{title}</button>;
+      })}</nav>
+      <div className="account"><div><strong>{account.fullName}</strong><small>{account.login}</small></div>
+        <button className="icon" disabled={leaving} title="Выйти" aria-label="Выйти" onClick={logout}><LogOut /></button>
+      </div>
+    </aside>
+    <main>
+      <header className="company"><Building2 /><div><strong>{enterprise.name}</strong><small>{enterprise.address}</small></div>
+        <button className="icon" disabled={!store} title="Настройки предприятия" aria-label="Настройки предприятия" onClick={() => setEdit({ kind: 'enterprise', item: enterprise })}><Settings /></button>
+      </header>
+      <div className="content">
+        <div className="spread heading"><h1>{sections[section].title}</h1>
+          {section !== 'reports' && <button className="primary" disabled={!store} onClick={() => setEdit({ kind: section })}><Plus />{sections[section].action}</button>}
+        </div>
+        {notice && <p role="status" className="notice">{notice}</p>}
+        {error && <div role="alert">{error} <button onClick={() => { setError(''); setRevision(n => n + 1); }}>Обновить</button></div>}
+        {store ? section === 'reports' ? <Reports store={store} /> : <Records key={section} section={section} store={store} open={setEdit} />
+          : !error && <p role="status">Загрузка…</p>}
+      </div>
+    </main>
+    {edit && store && <Editor edit={edit} store={store} csrf={csrf} close={() => setEdit(undefined)} saved={removed => {
+      setEdit(undefined); setStore(undefined); setError(''); setRevision(n => n + 1);
+      setNotice(removed ? 'Запись удалена' : 'Изменения сохранены');
+    }} />}
+  </div>;
 }
 
 export default function Page() {
-  const [store, setStore] = useState<Store>();
-  const saving = useRef(false);
-  const [catalog, setCatalog] = useState(false);
-  const [query, setQuery] = useState('');
-  const [pending, setPending] = useState(false);
-  const [visit, setVisit] = useState<Visit>();
-  const [resource, setResource] = useState<Resource>();
-  const [report, setReport] = useState(false);
-  const [notice, setNotice] = useState('');
-  useEffect(() => {
-    load().then(setStore).catch(() => setNotice('Сервер недоступен. Обновите страницу.'));
+  const [session, setSession] = useState<Session>();
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => {
+    setSession(undefined);
+    setError('');
+    setRevision(n => n + 1);
   }, []);
-  function close() { setResource(undefined); setVisit(undefined); }
-  const save: Save = async (path, method, body, onError) => {
-    if (saving.current) return;
-    saving.current = true;
-    try {
-      const response = await fetch(`/api${path}`, {
-        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      });
-      if (!response.ok) {
-        const problem = await response.json();
-        onError(problem.detail || 'Не удалось сохранить данные. Проверьте поля.');
-        return;
-      }
-      close();
-      setStore(await load());
-      setNotice(visit ? `Расход по записи № ${visit.id} сохранён` : 'Справочник обновлён');
-    } catch {
-      const message = 'Проверьте соединение и обновите журнал перед повторной отправкой.';
-      onError(message);
-      setNotice(message);
-    } finally {
-      saving.current = false;
-    }
-  };
-  if (!store) return <main className="wrap">{notice || 'Загрузка журнала…'}</main>;
-  const { visits } = store;
-  const filter = query.trim().toLowerCase();
-  const found = visits.filter(v => (!pending || !v.rows) && `${v.id} ${v.client} ${v.master}`.toLowerCase().includes(filter));
-  const items = store.resources.filter(r => r.name.toLowerCase().includes(filter));
-  const left = visits.filter(v => !v.rows).length;
-  return <>
-    <header><div className="wrap bar"><strong className="logo"><Layers />Reservio</strong><nav>
-      {['Журнал визитов', 'Справочник'].map((name, i) => <button key={name} aria-pressed={catalog === !!i} onClick={() => { setCatalog(!!i); setQuery(''); setPending(false); setNotice(''); }}>{i ? <Boxes /> : <ClipboardList />}{name}</button>)}
-    </nav><span className="demo">Демо · Барбершоп</span></div></header>
-    <main className="wrap"><div className="bar"><div><small>УЧЁТ РЕСУРСОВ</small><h1>{catalog ? 'Справочник ресурсов' : 'Журнал визитов'}</h1></div>
-      {catalog ? <button className="primary" onClick={() => setResource(blank)}><Plus />Новый ресурс</button> :
-        <div className="bar">
-          {visits.length > 0 && visits[0].date === visits.at(-1)?.date && <span className="date"><CalendarDays />{new Date(visits[0].date).toLocaleDateString('ru-RU', { dateStyle: 'long', timeZone: 'UTC' })}</span>}
-          <button className="primary" onClick={() => setReport(true)}><FileSpreadsheet />Отчёт Excel</button>
-        </div>}</div>
-      <section><div className="bar tools"><label className="search"><Search /><input type="search" aria-label="Поиск" placeholder={catalog ? 'Найти ресурс' : 'Клиент, мастер или номер'} value={query} onChange={e => setQuery(e.target.value)} /></label>
-        {!catalog && <div className="filters"><button aria-pressed={!pending} onClick={() => setPending(false)}>Все · {visits.length}</button><button aria-pressed={pending} onClick={() => setPending(true)}>Без отметки · {left}</button></div>}</div>
-        {catalog ? items.map(r => <button key={r.id} className="row catalog" onClick={() => setResource(r)}><b>{r.name}</b><span>{r.kind}</span><span>{r.unit}</span><span>{r.archived ? 'В архиве' : 'Активен'}</span><Pencil /></button>) : found.map(v => {
-          const rows = v.rows;
-          return <button className="row" key={v.id} onClick={() => setVisit(v)}>
-            <span><b>{v.time}</b><em>№ {v.id}</em></span><span><b>{v.client}</b><em>{v.service}</em></span><span className="master">{v.master}</span>
-            <span className={'pill ' + (rows ? 'done' : '')}>{rows ? rows.length ? 'Учтено' : 'Без расхода' : 'Без отметки'}</span><span className="action">{rows ? 'Изменить' : 'Учесть'}<ChevronRight /></span>
-          </button>;
-        })}
-        {!(catalog ? items : found).length && <p className="empty">Нет подходящих записей. Измените условия поиска.</p>}
-      </section><div className="foot"><span role="status">{notice}</span>Reservio · PostgreSQL</div>
-    </main>
-    {report && <Report first={visits[0]?.date ?? ''} last={visits.at(-1)?.date ?? ''} close={() => setReport(false)} />}
-    {visit && <Usage visit={visit} store={store} save={save} close={close} />}
-    {resource && <CatalogForm resource={resource} store={store} save={save} close={close} />}
-  </>;
+  function accountChanged() {
+    const channel = new BroadcastChannel('reservio-session');
+    channel.postMessage('changed');
+    channel.close();
+    refresh();
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    const channel = new BroadcastChannel('reservio-session');
+    channel.onmessage = refresh;
+    window.addEventListener('session-expired', refresh);
+    get<Session>('session', controller.signal).then(setSession).catch(reason => {
+      if (!controller.signal.aborted) setError(message(reason));
+    });
+    return () => {
+      channel.close();
+      window.removeEventListener('session-expired', refresh);
+      controller.abort();
+    };
+  }, [revision, refresh]);
+  if (!session) return <main className="empty">{error ? <div role="alert">{error} <button onClick={refresh}>Повторить</button></div> : 'Загрузка…'}</main>;
+  return session.account ? <Workspace account={session.account} csrf={session.csrf} refresh={accountChanged} /> : <Login csrf={session.csrf} refresh={accountChanged} />;
 }

@@ -1,0 +1,5 @@
+# Only for running the Java application outside Compose.
+services:
+  db:
+    ports:
+      - '127.0.0.1:55432:5432'
