@@ -1,36 +1,39 @@
-package ru.reservio;
+package ru.reservio.controller;
+
+import ru.reservio.dto.ResourceInput;
+import ru.reservio.dto.ResourceView;
+import ru.reservio.service.ResourceService;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import static org.springframework.http.HttpStatus.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/resources")
 class ResourceController {
     private final ResourceService service;
 
-    ResourceController(ResourceService service) {
-        this.service = service;
-    }
-
     @GetMapping
-    public List<Resource> list() {
+    public List<ResourceView> list() {
         return service.list();
     }
 
     @GetMapping("/{id}")
-    public Resource get(@PathVariable long id) {
+    public ResourceView get(@PathVariable long id) {
         return service.get(id);
     }
 
     @PostMapping @ResponseStatus(CREATED)
-    public Resource create(@Valid @RequestBody ResourceInput input) {
+    public ResourceView create(@Valid @RequestBody ResourceInput input) {
         return service.save(null, input);
     }
 
     @PutMapping("/{id}")
-    public Resource update(@PathVariable long id, @Valid @RequestBody ResourceInput input) {
+    public ResourceView update(@PathVariable long id, @Valid @RequestBody ResourceInput input) {
         return service.save(id, input);
     }
 
